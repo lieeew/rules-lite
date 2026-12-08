@@ -1,4 +1,4 @@
-// Clash Verge 扩展脚本：Claude 组支持 REJECT、节点选择和指定的固定代理。
+// Clash Verge 扩展脚本：Claude 组支持 REJECT、节点选择和指定的固定代理，已关闭 IPv6 并优化 DNS 防泄漏。
 
 // 国内 DNS 服务器
 const domesticNameservers = [
@@ -21,7 +21,7 @@ const foreignNameservers = [
 const dnsConfig = {
   "enable": true,
   "listen": "0.0.0.0:1053",
-  "ipv6": true,
+  "ipv6": false,
   "use-system-hosts": false,
   "cache-algorithm": "arc",
   "enhanced-mode": "fake-ip",
@@ -40,8 +40,10 @@ const dnsConfig = {
     "localhost.work.weixin.qq.com"
   ],
   "default-nameserver": ["223.5.5.5", "119.29.29.29", "1.1.1.1", "8.8.8.8"],
-  "nameserver": [...domesticNameservers, ...foreignNameservers],
-  "proxy-server-nameserver": [...domesticNameservers, ...foreignNameservers],
+  // 兜底默认走国外 DoH，国内域名交由下方 nameserver-policy 分流，避免并发竞速导致泄漏
+  "nameserver": foreignNameservers,
+  // 代理节点自身域名仅走国内 DoH 解析，保证连接速度
+  "proxy-server-nameserver": domesticNameservers,
   "nameserver-policy": {
     "geosite:private,cn,geolocation-cn": domesticNameservers,
     "geosite:google,youtube,telegram,gfw,geolocation-!cn": foreignNameservers
@@ -111,6 +113,12 @@ const ruleProviders = {
     "url": "https://fastly.jsdelivr.net/gh/lieeew/rules-lite@release/gfw.txt",
     "path": "./ruleset/lieeew/gfw.yaml"
   },
+  "microsoft": {
+    ...ruleProviderCommon,
+    "behavior": "classical",
+    "url": "https://fastly.jsdelivr.net/gh/lieeew/rules-lite@release/microsoft-rules.txt",
+    "path": "./ruleset/lieeew/microsoft.yaml"
+  },
   "tld-not-cn": {
     ...ruleProviderCommon,
     "behavior": "domain",
@@ -149,8 +157,10 @@ const ruleProviders = {
   }
 };
 
-// 规则按照顺序匹配，Claude 规则优先。
+// 规则按照顺序匹配，IPv6 兜底拦截与 Claude 规则优先。
 const rules = [
+  // 拦截所有直连 IPv6 流量，防止泄漏
+  "IP-CIDR6,::/0,REJECT,no-resolve",
   // Claude
   "DOMAIN-SUFFIX,anthropic.com,Claude",
   "DOMAIN-SUFFIX,claude.ai,Claude",
@@ -173,15 +183,15 @@ const rules = [
   "DOMAIN-SUFFIX,xn--ngstr-lra8j.com,节点选择", // Google Play 下载服务
   "DOMAIN-SUFFIX,github.io,节点选择", // GitHub Pages
   "DOMAIN,v2rayse.com,节点选择", // V2rayse 节点工具
-  // 自定义直连规则
-  "RULE-SET,custom-direct,全局直连",
   // blackmatrix7 规则集
   "RULE-SET,openai,节点选择",
   // Loyalsoldier 规则集
   "RULE-SET,applications,全局直连",
   "RULE-SET,private,全局直连",
   "RULE-SET,reject,广告过滤",
-  "RULE-SET,icloud,微软服务",
+  "RULE-SET,microsoft,微软服务",
+  // 自定义直连规则
+  "RULE-SET,custom-direct,全局直连",
   "RULE-SET,apple,节点选择",
   "RULE-SET,google,节点选择",
   "RULE-SET,proxy,节点选择",
@@ -215,6 +225,7 @@ function main(config) {
     throw new Error("配置文件中未找到任何代理");
   }
 
+  config["ipv6"] = false;
   config["dns"] = dnsConfig;
 
   // 所有代理组在这里统一定义。
