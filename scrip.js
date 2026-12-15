@@ -153,6 +153,12 @@ const ruleProviders = {
     "behavior": "classical",
     "url": "https://fastly.jsdelivr.net/gh/lieeew/rules-lite@release/OpenAI.yaml",
     "path": "./ruleset/lieeew/openai.yaml"
+  },
+  "yupi": {
+    ...ruleProviderCommon,
+    "behavior": "domain",
+    "url": "https://fastly.jsdelivr.net/gh/lieeew/rules-lite@release/yupi.txt",
+    "path": "./ruleset/lieeew/yupi.yaml"
   }
 };
 
@@ -192,6 +198,7 @@ const rules = [
   "RULE-SET,microsoft,微软服务",
   // 自定义直连规则
   "RULE-SET,custom-direct,全局直连",
+  "RULE-SET,yupi,全局直连",
   "RULE-SET,apple,节点选择",
   "RULE-SET,google,节点选择",
   "RULE-SET,proxy,节点选择",
@@ -247,7 +254,6 @@ function main(config) {
     "name": "节点选择",
     "type": "select",
     "proxies": proxyNames,
-    "include-all": true,
     "empty-fallback": "REJECT",
     "icon": "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/adjust.svg"
   };
