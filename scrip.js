@@ -1,5 +1,3 @@
-// Clash Verge 扩展脚本：Claude 组支持 REJECT、节点选择和指定的固定代理，已关闭 IPv6 并优化 DNS 防泄漏。
-
 // 国内 DNS 服务器
 const domesticNameservers = [
   "https://dns.alidns.com/dns-query", // 阿里云公共 DNS
@@ -45,6 +43,7 @@ const dnsConfig = {
   // 代理节点自身域名仅走国内 DoH 解析，保证连接速度
   "proxy-server-nameserver": domesticNameservers,
   "nameserver-policy": {
+    "+.258432.xyz": domesticNameservers,
     "geosite:private,cn,geolocation-cn": domesticNameservers,
     "geosite:google,youtube,telegram,gfw,geolocation-!cn": foreignNameservers
   }
@@ -157,10 +156,11 @@ const ruleProviders = {
   }
 };
 
-// 规则按照顺序匹配，IPv6 兜底拦截与 Claude 规则优先。
+// 规则按照顺序匹配。订阅域名先于分流规则直连。
 const rules = [
   // 拦截所有直连 IPv6 流量，防止泄漏
   "IP-CIDR6,::/0,REJECT,no-resolve",
+  "DOMAIN-SUFFIX,258432.xyz,DIRECT",
   // Claude
   "DOMAIN-SUFFIX,anthropic.com,Claude",
   "DOMAIN-SUFFIX,claude.ai,Claude",
@@ -219,36 +219,51 @@ const groupBaseOption = {
 
 // 程序入口
 function main(config) {
-  const proxyCount = config?.proxies?.length ?? 0;
-  const proxyProviderCount = Object.keys(config?.["proxy-providers"] || {}).length;
-  if (proxyCount === 0 && proxyProviderCount === 0) {
+  const proxies = config.proxies || [];
+  const proxyProviders = config["proxy-providers"] || {};
+  const providerNames = Object.keys(proxyProviders);
+  const proxyNames = [];
+
+  for (let i = 0; i < proxies.length; i++) {
+    const proxy = proxies[i];
+    if (proxy && proxy.name) {
+      proxyNames.push(proxy.name);
+    }
+  }
+
+  if (proxyNames.length === 0 && providerNames.length === 0) {
     throw new Error("配置文件中未找到任何代理");
+  }
+
+  for (let i = 0; i < providerNames.length; i++) {
+    proxyProviders[providerNames[i]].proxy = "DIRECT";
   }
 
   config["ipv6"] = false;
   config["dns"] = dnsConfig;
 
+  const nodeSelect = {
+    ...groupBaseOption,
+    "name": "节点选择",
+    "type": "select",
+    "proxies": proxyNames,
+    "include-all": true,
+    "empty-fallback": "REJECT",
+    "icon": "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/adjust.svg"
+  };
+  if (providerNames.length > 0) {
+    nodeSelect.use = providerNames;
+  }
+
   // 所有代理组在这里统一定义。
   config["proxy-groups"] = [
-    {
-      ...groupBaseOption,
-      "name": "节点选择",
-      "type": "select",
-      "proxies": [],
-      "include-all": true,
-      "icon": "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/adjust.svg"
-    },
+    nodeSelect,
     {
       ...groupBaseOption,
       "name": "Claude",
       "type": "select",
-      "proxies": ["REJECT", "节点选择"],
-      "use": Object.keys(config["proxy-providers"] || {}),
-      "include-all-proxies": true,
-      // 仅引入这个固定代理；节点不存在时，仍可选择 REJECT 或节点选择。
-      "filter": "^f4675880-singbox_hysteria2$",
-      "default-selected": "f4675880-singbox_hysteria2",
-      "empty-fallback": "REJECT",
+      "proxies": ["节点选择", "REJECT"],
+      "default-selected": "节点选择",
       "icon": "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/claude.svg"
     },
     {
