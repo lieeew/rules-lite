@@ -40,6 +40,8 @@ const dnsConfig = {
   "default-nameserver": ["223.5.5.5", "119.29.29.29", "1.1.1.1", "8.8.8.8"],
   // 兜底默认走国外 DoH，国内域名交由下方 nameserver-policy 分流，避免并发竞速导致泄漏
   "nameserver": foreignNameservers,
+  // 直连出口改走国内 DoH。未收入 geosite:cn 的站点若仍用国外 DoH，直连解析会超时
+  "direct-nameserver": domesticNameservers,
   // 代理节点自身域名仅走国内 DoH 解析，保证连接速度
   "proxy-server-nameserver": domesticNameservers,
   "nameserver-policy": {
